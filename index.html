@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code2Word</title>
+<link id="theme-css" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/vs2015.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0d1117;
+    color: #c9d1d9;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #58a6ff;
+    margin-right: auto;
+  }
+  select, button {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+    background: #21262d;
+    color: #c9d1d9;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+  }
+  select:hover, button:hover { background: #30363d; }
+  button.primary {
+    background: #238636;
+    border-color: #2ea043;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #2ea043; }
+
+  /* Main panels */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: #30363d;
+    overflow: hidden;
+  }
+  .panel {
+    background: #0d1117;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 6px 16px;
+    font-size: 12px;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #21262d;
+  }
+
+  /* Code input */
+  textarea {
+    flex: 1;
+    width: 100%;
+    background: #0d1117;
+    color: #c9d1d9;
+    border: none;
+    padding: 16px;
+    font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', 'Courier New', monospace;
+    font-size: 14px;
+    line-height: 1.6;
+    resize: none;
+    outline: none;
+  }
+  textarea::placeholder { color: #484f58; }
+
+  /* Preview */
+  .preview-wrap {
+    flex: 1;
+    overflow: auto;
+    padding: 0;
+  }
+  .preview-wrap pre {
+    margin: 0;
+    min-height: 100%;
+    padding: 16px !important;
+    font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', 'Courier New', monospace !important;
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+    tab-size: 4;
+  }
+  .preview-wrap code { font-family: inherit; }
+  .preview-wrap .placeholder {
+    color: #484f58;
+    padding: 16px;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Code2Word</h1>
+  <label for="theme" style="font-size:13px;color:#8b949e;">风格</label>
+  <select id="theme">
+    <option value="vs2015" selected>VS2015 (暗)</option>
+    <option value="atom-one-dark">Atom Dark (暗)</option>
+    <option value="monokai">Monokai (暗)</option>
+    <option value="darcula">Darcula (暗)</option>
+    <option value="github-dark">GitHub Dark (暗)</option>
+    <option value="github">GitHub (亮)</option>
+    <option value="xcode">Xcode (亮)</option>
+    <option value="idea">IntelliJ (亮)</option>
+    <option value="stackoverflow-light">StackOverflow (亮)</option>
+  </select>
+  <label for="lang" style="font-size:13px;color:#8b949e;">语言</label>
+  <select id="lang">
+    <option value="">自动检测</option>
+    <option value="c">C</option>
+    <option value="cpp">C++</option>
+    <option value="csharp">C#</option>
+    <option value="css">CSS</option>
+    <option value="go">Go</option>
+    <option value="html">HTML</option>
+    <option value="java">Java</option>
+    <option value="javascript">JavaScript</option>
+    <option value="json">JSON</option>
+    <option value="python">Python</option>
+    <option value="rust">Rust</option>
+    <option value="sql">SQL</option>
+    <option value="typescript">TypeScript</option>
+    <option value="xml">XML</option>
+    <option value="yaml">YAML</option>
+  </select>
+  <button class="primary" onclick="exportWord()">📥 导出 Word</button>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="panel-header">代码输入</div>
+    <textarea id="input" placeholder="在此粘贴代码……" spellcheck="false"></textarea>
+  </div>
+  <div class="panel">
+    <div class="panel-header">预览</div>
+    <div class="preview-wrap" id="preview">
+      <div class="placeholder">高亮预览将显示在这里</div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+// ── Elements ──
+const input = document.getElementById('input')
+const langSelect = document.getElementById('lang')
+const preview = document.getElementById('preview')
+
+// ── Preview update ──
+let debounceTimer
+input.addEventListener('input', () => {
+  clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(updatePreview, 200)
+})
+langSelect.addEventListener('change', updatePreview)
+
+// ── Theme switching ──
+const themeSelect = document.getElementById('theme')
+const themeCSS = document.getElementById('theme-css')
+themeSelect.addEventListener('change', () => {
+  themeCSS.href = `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/${themeSelect.value}.min.css`
+  themeCSS.onload = updatePreview
+})
+
+function updatePreview() {
+  const code = input.value
+  if (!code.trim()) {
+    preview.innerHTML = '<div class="placeholder">高亮预览将显示在这里</div>'
+    return
+  }
+
+  const lang = langSelect.value
+  let result
+  if (lang) {
+    result = hljs.highlight(code, { language: lang })
+  } else {
+    result = hljs.highlightAuto(code)
+    // Update select to show detected language
+    if (result.language) {
+      langSelect.value = result.language
+    }
+  }
+
+  preview.innerHTML = `<pre><code class="hljs language-${result.language || ''}">${result.value}</code></pre>`
+}
+
+// ── Export to Word ──
+function exportWord() {
+  const pre = preview.querySelector('pre')
+  if (!pre) return alert('请先粘贴代码')
+
+  // Step 1: Read computed styles from LIVE DOM spans (CSS must be active)
+  const liveSpans = pre.querySelectorAll('span')
+  const spanData = []
+  liveSpans.forEach(span => {
+    const cs = getComputedStyle(span)
+    const styles = [`color:${cs.color}`]
+    if (cs.fontWeight === '700' || cs.fontWeight === 'bold') styles.push('font-weight:bold')
+    if (cs.fontStyle === 'italic') styles.push('font-style:italic')
+    if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+      styles.push(`background-color:${cs.backgroundColor}`)
+    }
+    spanData.push(styles.join(';'))
+  })
+
+  // Step 2: Clone and apply stored styles to cloned spans
+  const clone = pre.cloneNode(true)
+  const clonedSpans = clone.querySelectorAll('span')
+  clonedSpans.forEach((span, i) => {
+    if (spanData[i]) span.setAttribute('style', spanData[i])
+    span.removeAttribute('class')
+  })
+
+  // Get code element and strip classes
+  const code = clone.querySelector('code')
+  if (code) code.removeAttribute('class')
+
+  // Step 3: Read pre's live background/text color to match theme
+  const preStyle = getComputedStyle(pre)
+  const bgColor = preStyle.backgroundColor || '#1E1E1E'
+  const textColor = preStyle.color || '#D4D4D4'
+
+  const highlightedHTML = clone.outerHTML
+
+  const wordHTML = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<!--[if gte mso 9]><xml>
+<w:WordDocument>
+  <w:View>Print</w:View>
+  <w:Zoom>100</w:Zoom>
+</w:WordDocument>
+</xml><![endif]-->
+<style>
+  @page { size: A4; margin: 2cm; }
+  pre {
+    font-family: 'Courier New', monospace;
+    font-size: 10pt;
+    line-height: 1.5;
+    background: ${bgColor};
+    color: ${textColor};
+    padding: 12pt;
+    border-radius: 4pt;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  pre span { font-family: 'Courier New', monospace; }
+</style>
+</head>
+<body>
+  ${highlightedHTML}
+</body>
+</html>`
+
+  const blob = new Blob(['﻿' + wordHTML], { type: 'application/msword;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'code.doc'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+</script>
+</body>
+</html>
